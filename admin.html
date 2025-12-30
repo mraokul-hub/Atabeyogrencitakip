@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ATABEY - Kağan Yönetimi</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Roboto:wght@300;400;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root { --primary: #2c3e50; --secondary: #c0392b; --gold: #d4af37; --light: #ecf0f1; }
+        body { font-family: 'Roboto', sans-serif; background: #eef2f3; margin: 0; padding: 20px; color: #2c3e50; }
+        h1, h2, h3, h4, label { font-family: 'Cinzel', serif; }
+        
+        .container { max-width: 1200px; margin: 0 auto; }
+        .card { background: white; padding: 20px; border-radius: 5px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); margin-bottom: 20px; border-top: 5px solid var(--primary); }
+        
+        input, select { width: 100%; padding: 10px; margin-bottom: 10px; border: 1px solid #bdc3c7; border-radius: 4px; box-sizing: border-box; }
+        label { font-size: 0.85rem; font-weight: bold; color: #7f8c8d; display: block; margin-bottom: 5px; text-transform: uppercase; }
+        button { padding: 10px 15px; border: none; border-radius: 4px; cursor: pointer; color: white; font-weight: bold; transition:0.3s; font-family: 'Cinzel'; }
+        
+        .btn-blue { background: var(--primary); } .btn-blue:hover { background: #34495e; }
+        .btn-green { background: #27ae60; } .btn-green:hover { background: #229954; }
+        .btn-red { background: var(--secondary); } .btn-red:hover { background: #a93226; }
+        .btn-gold { background: var(--gold); color:white; text-shadow:1px 1px 0 rgba(0,0,0,0.2); } .btn-gold:hover { background: #b7950b; }
+        .btn-sm { padding: 5px 10px; font-size: 0.8rem; width: auto; font-family: sans-serif; }
+
+        .chat-tabs { display: flex; margin-bottom: 15px; border-bottom: 2px solid var(--light); }
+        .chat-tab { flex: 1; padding: 12px; text-align: center; cursor: pointer; background: #f9f9f9; color: #95a5a6; font-weight: 500; font-family: 'Cinzel'; }
+        .chat-tab.active { background: var(--primary); color: var(--gold); font-weight: bold; }
+        
+        .chat-box { height: 300px; overflow-y: auto; border: 1px solid #ddd; padding: 15px; background: #fff; margin-bottom: 15px; border-radius: 5px; }
+        .msg { padding: 8px 15px; border-radius: 20px; margin-bottom: 8px; font-size: 0.95rem; width: fit-content; max-width: 70%; line-height: 1.4; }
+        .msg.admin { background: #d4e6f1; margin-left: auto; text-align: right; color: #1a5276; }
+        .msg.other { background: #fcf3cf; color: #7d6608; }
+
+        .week-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 15px; align-items: start; }
+        .day-column { background: #fff; border: 1px solid #e0e0e0; border-radius: 5px; overflow: hidden; box-shadow: 0 2px 5px rgba(0,0,0,0.03); }
+        .day-header { background: var(--primary); color: var(--gold); padding: 10px; text-align: center; font-weight: bold; font-family: 'Cinzel'; }
+        
+        .lesson-card { background: #fff; border-left: 5px solid #bdc3c7; padding: 10px; margin: 8px; font-size: 0.9rem; position: relative; cursor: pointer; transition: 0.2s; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .lesson-card:hover { transform: translateY(-2px); border-left-color: var(--gold); }
+        .lesson-card.completed { border-left-color: #27ae60; background: #eafaf1; }
+        .lesson-card.completed::after { content: '✅ BAŞARILDI'; display: block; font-size: 0.7rem; font-weight: bold; color: #27ae60; margin-top: 5px; border-top: 1px dashed #aed6f1; padding-top: 3px; }
+
+        .edit-mode { border: 2px solid var(--gold); background: #fffbf0; }
+    </style>
+</head>
+<body>
+
+<div id="loginScreen" style="max-width:400px; margin:80px auto; background:white; padding:40px; border-radius:5px; text-align:center; box-shadow:0 10px 30px rgba(0,0,0,0.1); border-top: 5px solid var(--gold);">
+    <div style="font-size: 60px; margin-bottom: 20px;">🏹</div>
+    <h1 style="margin:0; color:var(--primary);">ATABEY</h1>
+    <p style="color:#7f8c8d; margin-bottom:30px;">Kağan Yönetim Girişi</p>
+    <input type="text" id="aEmail" placeholder="Yönetici Kodu" value="mremzi@gmail.com">
+    <input type="password" id="aPass" placeholder="Otağ Şifresi">
+    <div style="text-align:left; margin-bottom:20px;">
+        <input type="checkbox" id="rememberMe" style="width:auto;"> <label for="rememberMe" style="display:inline; color:#333; cursor:pointer;">Mührümü Hatırla</label>
+    </div>
+    <button class="btn-blue" style="width:100%" onclick="login()">OTAĞA GİR</button>
+</div>
+
+<div id="adminPanel" class="container" style="display:none;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:25px;">
+        <div>
+            <h1 style="margin:0; color:var(--primary);">🏹 KAĞAN YÖNETİMİ</h1>
+            <small style="color:#7f8c8d;">"Atabey Öğrenci Takip Sistemi"</small>
+        </div>
+        <button class="btn-red" onclick="logout()">OTAĞDAN ÇIK</button>
+    </div>
+
+    <details class="card" style="border-top-color:var(--gold);">
+        <summary style="cursor:pointer; font-weight:bold; color:var(--primary);">⚙️ Kağan Mührü (Yönetici Şifresi) Güncelle</summary>
+        <div style="margin-top:15px; display:flex; gap:10px;">
+            <input type="password" id="newAdminPass" placeholder="Yeni Güçlü Şifre" style="margin:0;">
+            <button class="btn-gold" onclick="changeAdminPass()" style="width:auto;">Mühürle</button>
+        </div>
+    </details>
+
+    <div class="card">
+        <label>🎯 HEDEF ALP (Öğrenci) SEÇİNİZ</label>
+        <select id="studentSelect" onchange="loadStudentData()"><option value="">Alpler Yükleniyor...</option></select>
+    </div>
+
+    <div id="profileSection" class="card" style="display:none; border-top-color:#8e44ad;">
+        <h3 style="margin-top:0;">📜 Künye Bilgileri</h3>
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:20px;">
+            <div style="background:#f4f6f7; padding:15px; border-radius:4px;">
+                <h4 style="margin-top:0; color:var(--primary);">🐺 Alp (Öğrenci)</h4>
+                <label>Kullanıcı Adı</label><input type="text" id="stuUser" disabled style="background:#e5e7e9;">
+                <label>Ad Soyad</label><input type="text" id="stuName">
+                <label>Şifre</label><input type="text" id="stuPass">
+            </div>
+            <div style="background:#fff3e0; padding:15px; border-radius:4px;">
+                <h4 style="margin-top:0; color:#e65100;">🦅 Gözcü (Veli)</h4>
+                <label>Gözcü Kullanıcı Adı</label><input type="text" id="parentUser">
+                <label>Gözcü Şifresi</label><input type="text" id="parentPass">
+            </div>
+        </div>
+        <div style="display:flex; gap:10px; margin-top:20px;">
+            <button class="btn-blue" style="flex:1" onclick="updateProfile()">KÜNYEYİ GÜNCELLE</button>
+            <button class="btn-red" style="width:auto;" onclick="deleteStudent()">🗑️ ALP'İ SİL (Tam Temizlik)</button>
+        </div>
+    </div>
+
+    <div id="chatSection" class="card" style="display:none; border-top-color:#e67e22;">
+        <h3 style="margin-top:0;">🔥 Ateş Başı (Sohbet)</h3>
+        <div class="chat-tabs">
+            <div class="chat-tab active" onclick="switchTab('student')" id="tabStudent">Alp ile Konuş</div>
+            <div class="chat-tab" onclick="switchTab('parent')" id="tabParent">Gözcü ile Konuş</div>
+        </div>
+        <div id="chatBox" class="chat-box"></div>
+        <div style="display:flex; gap:10px;">
+            <input type="text" id="chatMsg" placeholder="Buyruğunuzu yazın...">
+            <button class="btn-green" onclick="sendMsg()">İLET</button>
+        </div>
+    </div>
+
+    <div id="scheduleSection" class="card" style="display:none; border-top-color:#27ae60;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h3 style="margin-top:0;">📅 Sefer Düzeni (Ders Programı)</h3>
+            <span style="font-size:0.8rem; background:#eafaf1; color:#27ae60; padding:5px 10px; border-radius:15px; border:1px solid #27ae60;">✅ Yeşil: Zaferle Sonuçlananlar</span>
+        </div>
+        
+        <div style="margin-bottom:15px; background:#f8f9fa; padding:10px; border:1px solid #ddd; border-radius:4px; display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+            <strong>Düzenleme:</strong>
+            Kopyala: <select id="srcDay" style="width:auto; margin:0;"><option value="1">Pzt</option><option value="2">Sal</option><option value="3">Çar</option><option value="4">Per</option><option value="5">Cum</option><option value="6">Cts</option><option value="0">Paz</option></select>
+            ➡️ <select id="tgtDay" style="width:auto; margin:0;"><option value="1">Pzt</option><option value="2">Sal</option><option value="3">Çar</option><option value="4">Per</option><option value="5">Cum</option><option value="6">Cts</option><option value="0">Paz</option></select>
+            <button class="btn-blue btn-sm" onclick="copyDaySchedule()">Uygula</button>
+            <span style="border-left:1px solid #ccc; height:20px; margin:0 5px;"></span>
+            Sil: <select id="delDay" style="width:auto; margin:0;"><option value="1">Pzt</option><option value="2">Sal</option><option value="3">Çar</option><option value="4">Per</option><option value="5">Cum</option><option value="6">Cts</option><option value="0">Paz</option></select>
+            <button class="btn-red btn-sm" onclick="clearDaySchedule()">Temizle</button>
+        </div>
+
+        <div id="editorForm" style="background:#e8f4f8; padding:15px; border-radius:5px; margin-bottom:15px; border:1px solid #bce8f1;">
+            <h4 id="editorTitle" style="margin-top:0; color:#2980b9;">➕ Yeni Gaza (Görev) Ekle</h4>
+            <input type="hidden" id="editKey">
+            <div style="display:grid; grid-template-columns:1fr 1fr 1fr 2fr auto; gap:5px;">
+                <select id="schDay"><option value="1">Pazartesi</option><option value="2">Salı</option><option value="3">Çarşamba</option><option value="4">Perşembe</option><option value="5">Cuma</option><option value="6">Cumartesi</option><option value="0">Pazar</option></select>
+                <input type="time" id="schStart">
+                <input type="time" id="schEnd">
+                <input type="text" id="schSubject" placeholder="Sefer Adı (Ders)">
+                <button class="btn-green" id="saveBtn" onclick="saveLesson()">KAYDET</button>
+            </div>
+            <button class="btn-gold btn-sm" onclick="resetForm()" id="cancelBtn" style="display:none;">İptal</button>
+        </div>
+
+        <details style="margin-bottom:15px;">
+            <summary style="cursor:pointer; color:#27ae60;"><b>📂 Excel ile Toplu Yükle</b></summary>
+            <p style="font-size:0.8rem; color:#555;">Not: Excel dosyasında "Pazartesi", "Salı" gibi gün sütunları olmalı ve hücrelerde "09:00-09:40 Matematik" gibi saat ve ders yazmalıdır.</p>
+            <input type="file" id="excelFile" accept=".xlsx" style="margin-top:10px;">
+            <button class="btn-green" onclick="uploadExcel()">Yükle</button>
+        </details>
+
+        <div id="scheduleGrid" class="week-grid"></div>
+    </div>
+    
+    <details class="card" style="border-top-color:#7f8c8d;">
+        <summary style="cursor:pointer;"><b>+ Otağa Yeni Alp (Öğrenci) Ekle</b></summary>
+        <div style="margin-top:15px;">
+            <input type="text" id="newU" placeholder="Kullanıcı Adı (örn: ali)">
+            <input type="text" id="newN" placeholder="Ad Soyad">
+            <input type="text" id="newP" placeholder="Şifre">
+            <button class="btn-green" onclick="addStudent()">SİSTEME KAYDET</button>
+        </div>
+    </details>
+</div>
+
+<script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyAp3Gss8StW0moa402Fnm2QPfKaovIhowg",
+      authDomain: "bilgehocatakip.firebaseapp.com",
+      databaseURL: "https://bilgehocatakip-default-rtdb.europe-west1.firebasedatabase.app",
+      projectId: "bilgehocatakip",
+      storageBucket: "bilgehocatakip.firebasestorage.app",
+      messagingSenderId: "1006067892444",
+      appId: "1:1006067892444:web:34b013f9dd1eb1f3223419",
+      measurementId: "G-JGBLDS1Y07"
+    };
+    if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+    
+    let activeChatTarget = 'student';
+    let currentChatRef = null;
+    let isEditMode = false;
+
+    window.addEventListener('load', function() {
+        if(localStorage.getItem('adminLoggedIn') === 'true') {
+            showPanel();
+        }
+    });
+
+    function login() {
+        const p = document.getElementById('aPass').value;
+        const rem = document.getElementById('rememberMe').checked;
+
+        db.ref('okul_sistemi/admin').once('value').then(s => {
+            const admin = s.val();
+            if (admin) {
+                if (admin.password === p) {
+                    if(rem) localStorage.setItem('adminLoggedIn', 'true');
+                    showPanel();
+                } else alert("Hatalı Parola Hakanım!");
+            } else {
+                if (p === 'admin') { 
+                    db.ref('okul_sistemi/admin').set({email:'mremzi@gmail.com', password:'admin'});
+                    if(rem) localStorage.setItem('adminLoggedIn', 'true');
+                    showPanel();
+                } else alert("Sistem boş, varsayılan: admin");
+            }
+        });
+    }
+
+    function logout() { localStorage.removeItem('adminLoggedIn'); location.reload(); }
+    function showPanel() { document.getElementById('loginScreen').style.display = 'none'; document.getElementById('adminPanel').style.display = 'block'; loadList(); }
+    
+    function changeAdminPass() {
+        const np = document.getElementById('newAdminPass').value;
+        if(np.length < 4) return alert("Daha güçlü olmalı!");
+        db.ref('okul_sistemi/admin').update({password: np}).then(() => { alert("Mühür Güncellendi!"); document.getElementById('newAdminPass').value = ""; });
+    }
+
+    function loadList() {
+        const s = document.getElementById('studentSelect');
+        db.ref('okul_sistemi/users').orderByChild('role').equalTo('student').on('value', snap=>{
+            const currentSelection = s.value;
+            s.innerHTML='<option value="">Bir Alp Seçiniz...</option>';
+            snap.forEach(c=>{
+                let opt=document.createElement('option'); 
+                opt.value=c.key; 
+                opt.text=c.val().name; 
+                s.appendChild(opt);
+            });
+            if(currentSelection && snap.hasChild(currentSelection)) s.value = currentSelection;
+        });
+    }
+
+    function loadStudentData() {
+        const u = document.getElementById('studentSelect').value;
+        if(!u) return;
+        ['profileSection','chatSection','scheduleSection'].forEach(i=>document.getElementById(i).style.display='block');
+        
+        db.ref('okul_sistemi/users/'+u).once('value', s=>{
+            const d=s.val();
+            document.getElementById('stuUser').value = u;
+            document.getElementById('stuName').value = d.name;
+            document.getElementById('stuPass').value = d.password;
+            document.getElementById('parentUser').value = d.parent_username || (u+"_veli");
+            document.getElementById('parentPass').value = d.parent_password || "123456";
+        });
+        loadChat();
+        loadSchedule(u);
+    }
+
+    function updateProfile() {
+        const u = document.getElementById('studentSelect').value;
+        db.ref('okul_sistemi/users/'+u).update({
+            name: document.getElementById('stuName').value,
+            password: document.getElementById('stuPass').value,
+            parent_username: document.getElementById('parentUser').value,
+            parent_password: document.getElementById('parentPass').value
+        }).then(()=>alert("Künye Güncellendi!"));
+    }
+
+    function deleteStudent() {
+        const u = document.getElementById('studentSelect').value;
+        if(confirm("DİKKAT! Bu Alp'in tüm kayıtları silinecek!")) {
+            const updates = {};
+            updates['okul_sistemi/users/'+u] = null;
+            updates['okul_sistemi/messages/'+u] = null; 
+            db.ref().update(updates).then(() => {
+                alert("Kayıtlar silindi."); 
+                document.getElementById('studentSelect').value = "";
+                ['profileSection','chatSection','scheduleSection'].forEach(i=>document.getElementById(i).style.display='none');
+            });
+        }
+    }
+
+    function switchTab(t) {
+        activeChatTarget=t;
+        document.getElementById('tabStudent').className = t==='student'?'chat-tab active':'chat-tab';
+        document.getElementById('tabParent').className = t==='parent'?'chat-tab active':'chat-tab';
+        loadChat();
+    }
+    
+    function loadChat() {
+        const u = document.getElementById('studentSelect').value;
+        const box = document.getElementById('chatBox');
+        if(currentChatRef) currentChatRef.off();
+        box.innerHTML="";
+        const path = activeChatTarget==='student'?'student_chat':'parent_chat';
+        currentChatRef = db.ref(`okul_sistemi/messages/${u}/${path}`).limitToLast(50);
+        currentChatRef.on('child_added', s=>{
+            const m = s.val();
+            const cls = m.sender==='Admin'?'admin':'other';
+            box.innerHTML += `<div style="overflow:hidden"><div class="msg ${cls}"><b>${m.sender}:</b> ${m.text}</div></div>`;
+            box.scrollTop = box.scrollHeight;
+        });
+    }
+    
+    function sendMsg() {
+        const u = document.getElementById('studentSelect').value;
+        const t = document.getElementById('chatMsg').value;
+        if(!t) return;
+        const path = activeChatTarget==='student'?'student_chat':'parent_chat';
+        db.ref(`okul_sistemi/messages/${u}/${path}`).push({sender:'Admin', text:t, timestamp:firebase.database.ServerValue.TIMESTAMP});
+        document.getElementById('chatMsg').value="";
+    }
+
+    function loadSchedule(u) {
+        const todayStr = new Date().toLocaleDateString('tr-TR').split('.').reverse().join('-');
+        
+        db.ref('okul_sistemi/users/'+u).on('value', snap=>{
+            const d = snap.val();
+            if(!d) return;
+            const sched = d.schedule || {};
+            const done = (d.completions && d.completions[todayStr]) ? d.completions[todayStr] : {};
+            
+            const grid = document.getElementById('scheduleGrid');
+            grid.innerHTML = "";
+            const days = ["Pazar","Pazartesi","Salı","Çarşamba","Perşembe","Cuma","Cumartesi"];
+            const order = [1,2,3,4,5,6,0];
+            const items = Object.keys(sched).map(k=>({k,...sched[k]}));
+
+            order.forEach(idx=>{
+                const col = document.createElement('div'); col.className='day-column';
+                let html = `<div class="day-header">${days[idx]}</div>`;
+                const lessons = items.filter(i=>i.day==idx).sort((a,b)=>a.start.localeCompare(b.start));
+                
+                lessons.forEach(l=>{
+                    const isDone = done[l.k] ? 'completed' : '';
+                    const safeSub = encodeURIComponent(l.subject);
+                    html += `<div class="lesson-card ${isDone}" onclick="editItem('${l.k}',${l.day},'${l.start}','${l.end}','${safeSub}')">
+                        <div style="font-weight:bold; color:#7f8c8d; font-size:0.8rem;">${l.start}-${l.end}</div>
+                        <div style="font-size:1rem; margin:5px 0;">${l.subject}</div>
+                        <div style="text-align:right; margin-top:5px;">
+                            <button class="btn-red btn-sm" onclick="event.stopPropagation(); delLesson('${l.k}')">SİL</button>
+                        </div>
+                    </div>`;
+                });
+                col.innerHTML=html; grid.appendChild(col);
+            });
+        });
+    }
+
+    function editItem(k,d,s,e,subEnc) {
+        document.getElementById('editKey').value=k;
+        document.getElementById('schDay').value=d;
+        document.getElementById('schStart').value=s;
+        document.getElementById('schEnd').value=e;
+        document.getElementById('schSubject').value = decodeURIComponent(subEnc);
+        isEditMode=true;
+        document.getElementById('editorTitle').innerText="✏️ Gazayı (Görevi) Düzenle";
+        document.getElementById('saveBtn').innerText="GÜNCELLE";
+        document.getElementById('saveBtn').className="btn-gold";
+        document.getElementById('cancelBtn').style.display="inline-block";
+        document.getElementById('editorForm').classList.add('edit-mode');
+        document.getElementById('editorForm').scrollIntoView({behavior:'smooth', block:'center'});
+    }
+
+    function resetForm() {
+        isEditMode=false;
+        document.getElementById('editKey').value="";
+        document.getElementById('schSubject').value="";
+        document.getElementById('editorTitle').innerText="➕ Yeni Gaza Ekle";
+        document.getElementById('saveBtn').innerText="KAYDET";
+        document.getElementById('saveBtn').className="btn-green";
+        document.getElementById('cancelBtn').style.display="none";
+        document.getElementById('editorForm').classList.remove('edit-mode');
+    }
+
+    function saveLesson() {
+        const u = document.getElementById('studentSelect').value;
+        const data = { day:parseInt(document.getElementById('schDay').value), start:document.getElementById('schStart').value, end:document.getElementById('schEnd').value, subject:document.getElementById('schSubject').value };
+        const k = document.getElementById('editKey').value;
+        if(!data.start || !data.subject) return alert("Eksik bilgi!");
+        
+        if(isEditMode && k) {
+            db.ref('okul_sistemi/users/'+u+'/schedule/'+k).update(data).then(() => { resetForm(); });
+        } else {
+            db.ref('okul_sistemi/users/'+u+'/schedule').push(data).then(() => { resetForm(); });
+        }
+    }
+    
+    function delLesson(key) {
+        const u = document.getElementById('studentSelect').value;
+        if(confirm("Bu sefer emri silinsin mi?")) {
+            db.ref('okul_sistemi/users/'+u+'/schedule/'+key).remove();
+        }
+    }
+
+    function copyDaySchedule() {
+        const u = document.getElementById('studentSelect').value;
+        const src = parseInt(document.getElementById('srcDay').value);
+        const tgt = parseInt(document.getElementById('tgtDay').value);
+        if(!u) return;
+        if(src === tgt) return alert("Kaynak ve hedef aynı olamaz.");
+        if(!confirm("Dersler kopyalansın mı?")) return;
+
+        db.ref('okul_sistemi/users/'+u+'/schedule').orderByChild('day').equalTo(src).once('value', snap => {
+            if(!snap.exists()) return alert("Kaynak gün boş.");
+            const updates = {};
+            snap.forEach(child => {
+                const l = child.val();
+                const newKey = db.ref('okul_sistemi/users/'+u+'/schedule').push().key;
+                updates[newKey] = { day: tgt, start: l.start, end: l.end, subject: l.subject };
+            });
+            db.ref('okul_sistemi/users/'+u+'/schedule').update(updates).then(() => alert("Kopyalandı!"));
+        });
+    }
+
+    function clearDaySchedule() {
+        const u = document.getElementById('studentSelect').value;
+        const day = parseInt(document.getElementById('delDay').value);
+        if(!u) return;
+        if(!confirm("Bu günün TÜM görevleri silinecek!")) return;
+
+        db.ref('okul_sistemi/users/'+u+'/schedule').orderByChild('day').equalTo(day).once('value', snap => {
+            if(!snap.exists()) return alert("Silinecek görev yok.");
+            const updates = {};
+            snap.forEach(child => { updates[child.key] = null; });
+            db.ref('okul_sistemi/users/'+u+'/schedule').update(updates).then(() => alert("Temizlendi."));
+        });
+    }
+
+    function uploadExcel() {
+        const u=document.getElementById('studentSelect').value;
+        const f=document.getElementById('excelFile').files[0];
+        if(!u||!f) return alert("Dosya seçiniz!");
+        const r=new FileReader();
+        r.onload=e=>{
+            try {
+                const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});
+                const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1});
+                let items=[], dayMap={}, head=false;
+                let lastStart="", lastEnd=""; 
+                // Türkçe karakter normalizasyonu
+                function norm(str) { 
+                    if(!str) return "";
+                    return str.toString().replace(/İ/g, "i").replace(/I/g, "ı").toLowerCase(); 
+                }
+                
+                rows.forEach(r=>{
+                    if(!head){ 
+                        r.forEach((c,i)=>{ 
+                            if(c) {
+                                const val = norm(c);
+                                if(val.includes("pazartesi")||val.includes("pzt")){dayMap[i]=1;head=true;} 
+                                else if(val.includes("salı")||val.includes("sal")){dayMap[i]=2;} 
+                                else if(val.includes("çarşamba")||val.includes("çar")){dayMap[i]=3;} 
+                                else if(val.includes("perşembe")||val.includes("per")){dayMap[i]=4;} 
+                                else if(val.includes("cumartesi")||val.includes("ct")){dayMap[i]=6;} 
+                                else if(val.includes("cuma")||val.includes("cum")){dayMap[i]=5;} 
+                                else if(val.includes("pazar")||val.includes("paz")){dayMap[i]=0;}
+                            }
+                        }); 
+                        return; 
+                    }
+                    
+                    let st="",en="", timeFound=false;
+                    // Satırda saat formatı ara (XX:XX - XX:XX veya benzeri)
+                    for(let c of r){ 
+                        if(!c) continue;
+                        let m=c.toString().match(/(\d{1,2})[:.](\d{2})\s*[-–]\s*(\d{1,2})[:.](\d{2})/); 
+                        if(m){ st=`${m[1].padStart(2,'0')}:${m[2]}`; en=`${m[3].padStart(2,'0')}:${m[4]}`; timeFound=true; break; }
+                    }
+                    // Eğer saat yoksa üstteki saati kullan (blok ders mantığı)
+                    if(timeFound) { lastStart = st; lastEnd = en; } else { st = lastStart; en = lastEnd; }
+                    
+                    if(st && en) {
+                        Object.keys(dayMap).forEach(i=>{
+                            if(r[i]) {
+                                let subj = r[i].toString().trim();
+                                // Ders adı en az 3 karakter olmalı ve saat formatı olmamalı
+                                if(subj.length > 2 && !subj.match(/(\d{1,2})[:.](\d{2})\s*[-–]\s*(\d{1,2})[:.](\d{2})/) && subj.toLowerCase() !== "öğle arası") {
+                                    items.push({day:dayMap[i], start:st, end:en, subject:subj});
+                                }
+                            }
+                        });
+                    }
+                });
+                
+                if(items.length>0) { 
+                    const updates = {};
+                    items.forEach(i => { updates[db.ref('okul_sistemi/users/'+u+'/schedule').push().key] = i; });
+                    db.ref('okul_sistemi/users/'+u+'/schedule').update(updates).then(() => alert(items.length+" Sefer başarıyla eklendi Hakanım!")); 
+                } else {
+                    alert("Format anlaşılamadı veya tablo boş! Lütfen günlerin ve saatlerin doğru yazıldığından emin olun.");
+                }
+            } catch(err) {
+                console.error(err);
+                alert("Dosya okunurken hata oluştu: " + err.message);
+            }
+        };
+        r.readAsArrayBuffer(f);
+    }
+
+    function addStudent() {
+        const u = document.getElementById('newU').value.trim().toLowerCase();
+        if(!u) return alert("Kullanıcı adı boş olamaz!");
+        db.ref('okul_sistemi/users/'+u).set({
+            name: document.getElementById('newN').value, 
+            password: document.getElementById('newP').value, 
+            role:'student', 
+            parent_username: u+"_veli", 
+            parent_password:"123",
+            stats: { total_minutes: 0, current_streak: 0 }
+        }).then(()=>alert("Alp Otağa Eklendi!"));
+    }
+</script>
+</body>
+</html>

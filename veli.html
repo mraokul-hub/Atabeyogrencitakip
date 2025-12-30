@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ATABEY - Gözcü Paneli</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Roboto:wght@300;400;500&display=swap" rel="stylesheet">
+    <style>
+        :root { --primary: #37474f; --accent: #ff6f00; --bg: #fff3e0; }
+        body { font-family: 'Roboto', sans-serif; background: var(--bg); margin: 0; padding: 20px; color:#333; }
+        h2, h3, h4 { font-family: 'Cinzel', serif; color: var(--primary); }
+        
+        .container { max-width: 800px; margin: 0 auto; background: white; padding: 25px; border-radius: 5px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); border-top: 5px solid var(--primary); }
+        .card { background: #fafafa; border: 1px solid #ddd; padding: 15px; margin-bottom: 15px; border-radius: 4px; }
+        
+        #loginScreen { max-width:400px; margin:100px auto; text-align:center; background:white; padding:40px; border-radius:10px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); }
+        input { width: 100%; padding: 12px; margin-bottom: 10px; border: 1px solid #ccc; box-sizing: border-box; border-radius: 4px; }
+        button { width: 100%; padding: 12px; background: var(--primary); color: white; border: none; cursor: pointer; border-radius: 4px; font-weight: bold; font-family: 'Cinzel'; transition:0.3s; }
+        button:hover { background: #263238; }
+        
+        .sched-item { padding: 10px; border-bottom: 1px dashed #ccc; display: flex; justify-content: space-between; align-items: center; }
+        .done { background: #e8f5e9; color: #2e7d32; border-left: 4px solid #2e7d32; }
+        .pending { color: #555; border-left: 4px solid #bdbdbd; }
+
+        .chat-box { height: 300px; overflow-y: auto; border: 1px solid #ddd; padding: 15px; background: #fffde7; margin-bottom: 10px; border-radius: 5px; }
+        .msg { padding: 8px 12px; margin-bottom: 8px; border-radius: 8px; width: fit-content; max-width: 80%; font-size: 0.9rem; }
+        .msg.me { background: #ffe0b2; margin-left: auto; text-align: right; color: #5d4037; }
+        .msg.admin { background: #cfd8dc; color: #37474f; }
+        
+        .week-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 5px; font-size: 0.75rem; }
+        .day-col { border: 1px solid #eee; padding: 5px; background: white; }
+        .day-header { font-weight: bold; text-align: center; background: #eee; padding: 3px; margin-bottom: 5px; }
+    </style>
+</head>
+<body>
+
+<div id="loginScreen">
+    <div style="font-size: 60px;">🦅</div>
+    <h2>GÖZCÜ GİRİŞİ</h2>
+    <p style="color:#777;">Atabey Öğrenci Takip Sistemi</p>
+    <input type="text" id="vUser" placeholder="Gözcü Adı (Kullanıcı Adı)">
+    <input type="password" id="vPass" placeholder="Şifre">
+    <div style="text-align:left; margin-bottom:15px;">
+        <input type="checkbox" id="rememberMe" style="width:auto;"> <label for="rememberMe">Mührü Sakla</label>
+    </div>
+    <button onclick="login()">OTAĞA GİR</button>
+</div>
+
+<div id="mainPanel" class="container" style="display:none;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; border-bottom: 1px solid #eee; padding-bottom: 15px;">
+        <h3 style="margin:0;">Alp: <span id="stuName" style="color:var(--accent);">...</span></h3>
+        <button onclick="logout()" style="width:auto; background:#c62828;">ÇIKIŞ</button>
+    </div>
+
+    <div class="card" style="display:flex; align-items:center; gap:15px;">
+        <div style="font-size:30px;">📊</div>
+        <div>
+            <h4 style="margin:0;">Genel Durum</h4>
+            <p id="summaryText" style="margin:5px 0 0 0; color:#555;">Veriler yükleniyor...</p>
+        </div>
+    </div>
+
+    <div class="card">
+        <h4>📅 Bugünün Sefer Programı</h4>
+        <div id="todayList"></div>
+    </div>
+
+    <div class="card">
+        <h4>🗓️ Haftalık Genel Bakış</h4>
+        <div id="weekGrid" class="week-grid"></div>
+    </div>
+
+    <div class="card">
+        <h4>💬 Atabey (Yönetici) ile İletişim</h4>
+        <div id="chatBox" class="chat-box"></div>
+        <div style="display:flex; gap:5px;">
+            <input type="text" id="chatInput" placeholder="Mesajınız..." style="flex:1;">
+            <button onclick="sendMsg()" style="width:auto; background:var(--accent);">GÖNDER</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <h4>🔑 Gözcü Şifresi Değiştir</h4>
+        <div style="display:flex; gap:5px;">
+            <input type="text" id="newPass" placeholder="Yeni Şifre" style="margin:0;">
+            <button onclick="changePass()" style="width:auto; background:#546e7a;">GÜNCELLE</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyAp3Gss8StW0moa402Fnm2QPfKaovIhowg",
+        authDomain: "bilgehocatakip.firebaseapp.com",
+        databaseURL: "https://bilgehocatakip-default-rtdb.europe-west1.firebasedatabase.app",
+        projectId: "bilgehocatakip",
+        storageBucket: "bilgehocatakip.firebasestorage.app",
+        messagingSenderId: "1006067892444",
+        appId: "1:1006067892444:web:34b013f9dd1eb1f3223419",
+        measurementId: "G-JGBLDS1Y07"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+    
+    let studentID = null;
+    let parentUsername = null;
+
+    window.onload = function() {
+        const stored = localStorage.getItem('parentSession');
+        if(stored) {
+            const data = JSON.parse(stored);
+            studentID = data.studentID;
+            parentUsername = data.parentUsername;
+            document.getElementById('loginScreen').style.display='none';
+            document.getElementById('mainPanel').style.display='block';
+            document.getElementById('stuName').innerText = data.studentName;
+            init();
+        }
+    };
+
+    function login() {
+        const u = document.getElementById('vUser').value.trim();
+        const p = document.getElementById('vPass').value.trim();
+        const rem = document.getElementById('rememberMe').checked;
+        
+        // Bu sorgu RULES dosyasındaki indexOn kuralı olmadan çalışmaz Hakanım!
+        db.ref('okul_sistemi/users').orderByChild('parent_username').equalTo(u).once('value', snap => {
+            if(snap.exists()) {
+                let found=false;
+                snap.forEach(child => {
+                    const data = child.val();
+                    if(data.parent_password == p) {
+                        studentID = child.key;
+                        parentUsername = u;
+                        found=true;
+                        
+                        if(rem) {
+                            localStorage.setItem('parentSession', JSON.stringify({
+                                studentID: studentID,
+                                parentUsername: u,
+                                studentName: data.name
+                            }));
+                        }
+
+                        document.getElementById('loginScreen').style.display='none';
+                        document.getElementById('mainPanel').style.display='block';
+                        document.getElementById('stuName').innerText = data.name;
+                        init();
+                    }
+                });
+                if(!found) alert("Hatalı Parola");
+            } else alert("Gözcü bulunamadı");
+        });
+    }
+
+    function logout() { localStorage.removeItem('parentSession'); location.reload(); }
+
+    function init() {
+        const todayStr = new Date().toLocaleDateString('tr-TR').split('.').reverse().join('-');
+        const day = new Date().getDay();
+
+        db.ref('okul_sistemi/users/'+studentID).on('value', s=>{
+            const d = s.val();
+            if(!d) return;
+            const sched = d.schedule ? Object.keys(d.schedule).map(k=>({k,...d.schedule[k]})) : [];
+            const done = (d.completions && d.completions[todayStr]) ? d.completions[todayStr] : {};
+            
+            const total = (d.stats && d.stats.total_minutes) ? d.stats.total_minutes : 0;
+            document.getElementById('summaryText').innerText = `Toplam Çalışma: ${total} dakika.`;
+
+            const div = document.getElementById('todayList'); div.innerHTML="";
+            const todayTasks = sched.filter(t=>t.day==day).sort((a,b)=>a.start.localeCompare(b.start));
+            
+            if(todayTasks.length===0) div.innerHTML="<i style='color:#777'>Bugün otağ sessiz, görev yok.</i>";
+            todayTasks.forEach(t=>{
+                const isDone = done[t.k];
+                div.innerHTML += `<div class="sched-item ${isDone?'done':'pending'}">
+                    <span>${t.start} - ${t.subject}</span>
+                    <span style="font-weight:bold;">${isDone?'✅ TAMAMLANDI':'⏳ BEKLİYOR'}</span>
+                </div>`;
+            });
+
+            const grid = document.getElementById('weekGrid'); grid.innerHTML="";
+            const days = ["Pz","Pt","Sa","Ça","Pe","Cu","Ct"];
+            [1,2,3,4,5,6,0].forEach(idx=>{
+                const col = document.createElement('div'); col.className='day-col';
+                let html = `<div class="day-header">${days[idx]}</div>`;
+                sched.filter(t=>t.day==idx).sort((a,b)=>a.start.localeCompare(b.start)).forEach(t=>{
+                    html += `<div style="margin-bottom:2px;">${t.start} ${t.subject.substring(0,8)}..</div>`;
+                });
+                col.innerHTML = html; grid.appendChild(col);
+            });
+        });
+
+        const box = document.getElementById('chatBox');
+        db.ref(`okul_sistemi/messages/${studentID}/parent_chat`).limitToLast(20).on('child_added', s=>{
+            const m = s.val();
+            const cls = m.sender==='Admin' ? 'admin' : 'me';
+            box.innerHTML += `<div style="overflow:hidden"><div class="msg ${cls}"><b>${m.sender}:</b> ${m.text}</div></div>`;
+            box.scrollTop = box.scrollHeight;
+        });
+    }
+
+    function sendMsg() {
+        const txt = document.getElementById('chatInput').value;
+        if(!txt) return;
+        db.ref(`okul_sistemi/messages/${studentID}/parent_chat`).push({
+            sender: 'Gözcü', text: txt, timestamp: firebase.database.ServerValue.TIMESTAMP
+        });
+        document.getElementById('chatInput').value="";
+    }
+
+    function changePass() {
+        const np = document.getElementById('newPass').value;
+        if(np) {
+            db.ref('okul_sistemi/users/'+studentID).update({parent_password: np})
+            .then(()=>alert("Gözcü Mührü Güncellendi."));
+        }
+    }
+</script>
+</body>
+</html>
